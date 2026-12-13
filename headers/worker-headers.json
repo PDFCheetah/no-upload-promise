@@ -1,0 +1,69 @@
+{
+  "license": "MIT",
+  "copyright": "Copyright (C) 2026 Standard League Ltd",
+  "description": "What the browser lets each PDFCheetah worker connect to, by the Content-Security-Policy its script is served with on www.pdfcheetah.com. 'none' means no connection at all.",
+  "notes": [
+    "The live headers of the workers that may load data also list PDFCheetah's own test addresses. They are omitted here.",
+    "sharedLibraries are modules the workers import. A module runs under the policy of the worker that imports it, so these carry none of their own."
+  ],
+  "workers": [
+    {
+      "path": "/ocr/*",
+      "connectSrc": [
+        "https://www.pdfcheetah.com/ocr/"
+      ]
+    },
+    {
+      "path": "/assets/pdf-preview.worker-*",
+      "connectSrc": [
+        "https://www.pdfcheetah.com/pdfjs/"
+      ]
+    },
+    {
+      "path": "/assets/page-assembly.worker-*",
+      "connectSrc": [
+        "'none'"
+      ]
+    },
+    {
+      "path": "/assets/split-package.worker-*",
+      "connectSrc": [
+        "'none'"
+      ]
+    },
+    {
+      "path": "/assets/stream-expansion.worker-*",
+      "connectSrc": [
+        "'none'"
+      ]
+    },
+    {
+      "path": "/assets/opfs-sync-writer.worker-*",
+      "connectSrc": [
+        "'none'"
+      ]
+    },
+    {
+      "path": "/assets/compress.worker-*",
+      "connectSrc": [
+        "'none'"
+      ]
+    },
+    {
+      "path": "/assets/pdf.worker.min-*",
+      "connectSrc": [
+        "https://www.pdfcheetah.com/pdfjs/"
+      ]
+    },
+    {
+      "path": "/assets/transcode.worker-*",
+      "connectSrc": [
+        "https://www.pdfcheetah.com/assets/"
+      ]
+    }
+  ],
+  "sharedLibraries": [
+    "/assets/pdf-lib.worker-*",
+    "/assets/pdfjs.worker-*"
+  ]
+}

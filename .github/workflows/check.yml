@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Standard League Ltd
+name: Check the live site
+
+on:
+  schedule:
+    - cron: "17 6 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Every tool on the live site, as any visitor gets it
+        run: npm run check -- --all --at-once 2 --retry --json results/results.json
+      - name: Worker rules on the live site
+        if: always()
+        run: npm run headers
+      - name: The check catches cheating websites
+        if: always()
+        run: npm test
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: results
+          path: results/
+
+  report:
+    needs: check
+    if: always() && needs.check.result != 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - name: Open an issue, unconfirmed until someone looks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: >-
+          gh issue create --repo "$GITHUB_REPOSITORY"
+          --title "Unconfirmed: the weekly check didn't pass"
+          --body "The run is at $RUN. This can be a real problem, a change to the website, or a fault in the check. It is unconfirmed until we have looked and written here what it was."
