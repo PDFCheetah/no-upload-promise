@@ -27,9 +27,10 @@ export type DocumentEngineErrorCode =
 /**
  * What a reader is told when a job fails, keyed by the code the engine reports.
  *
- * The **codes** are internal identifiers: the worker protocol and the job state machine match on
- * them, and they are never shown. The **messages** are what the reader sees, so they say what
- * happened to the document rather than name parts of the software.
+ * The **codes** are internal identifiers, never shown: the worker protocol, the job state machine
+ * and the list of events the site may count all match on them, so renaming one changes all three.
+ * The **messages** are what the reader sees, so they say what happened to the document rather than
+ * name parts of the software.
  */
 const SAFE_MESSAGES: Readonly<Record<DocumentEngineErrorCode, string>> = {
   cancelled: "Processing was canceled.",

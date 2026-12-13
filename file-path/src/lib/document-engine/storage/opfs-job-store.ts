@@ -3,6 +3,7 @@
 
 import type { JobId } from "../contracts";
 import { DocumentEngineError } from "../errors";
+import { removeEveryEntry } from "./cleanup";
 import { openOpfsWritable, type OpfsWritable } from "./opfs-writable";
 import {
   JOB_MANIFEST_FILENAME,
@@ -287,9 +288,7 @@ export class OpfsJobStore implements JobStore {
   }
 
   async clearAll(): Promise<void> {
-    for await (const [name] of (this.#jobs as IterableDirectoryHandle).entries()) {
-      await this.#jobs.removeEntry(name, { recursive: true });
-    }
+    await removeEveryEntry(this.#jobs);
   }
 
   async #jobDirectory(jobId: JobId): Promise<FileSystemDirectoryHandle> {

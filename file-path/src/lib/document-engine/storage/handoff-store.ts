@@ -43,9 +43,19 @@ export type HandoffStore = {
    * null when the id is unknown, already claimed, or malformed.
    */
   claim(handoffId: HandoffId): Promise<HandoffRecord | null>;
+  /**
+   * Removes a handoff nobody will claim, **without reading it**: a batch's results given up on are
+   * hundreds of megabytes a claim would bring into memory only to drop. An unknown id is left alone.
+   */
+  discard(handoffId: HandoffId): Promise<void>;
+  /**
+   * Starts a handoff's age again, for one still on its way: a batch waiting its turn to be uploaded
+   * outlasts the time an abandoned handoff is kept. An unknown or claimed id is left alone.
+   */
+  touch(handoffId: HandoffId, now?: number): Promise<void>;
   /** Removes handoffs created before `now - ttlMs`. Returns the ids removed. */
   cleanupExpired(now: number, ttlMs: number): Promise<HandoffId[]>;
-  /** Removes every handoff for this origin. */
+  /** Removes every handoff for this origin. Tries them all, then rejects if one would not go. */
   clearAll(): Promise<void>;
 };
 

@@ -111,6 +111,9 @@ be read. It is not the whole of PDFCheetah, and it won't run as a website by its
   they are served. The two tests are the evidence. The code explains how it works.
 - **The page itself can reach our server.** It has to, to load and to send the anonymous usage counts
   we list on [our safety page](https://www.pdfcheetah.com/is-pdfcheetah-safe).
+- **Files from your own cloud drive travel, by design.** If you open a file from Google Drive,
+  OneDrive or iCloud Drive, or save one to it, the file travels between your device and that drive,
+  never to us. The check doesn't use a drive.
 - **Some PDFs reveal their writing system.** A PDF in Chinese, Japanese or Korean can make the page
   load a character table from our website, and which table it asks for shows the writing system. The
   made-up files are in English, so the check doesn't show this.
@@ -127,7 +130,9 @@ Our [privacy policy](https://www.pdfcheetah.com/privacy) explains both of these.
 If any tool sends a file, its name or something typed into it, please
 [open an issue](../../issues) with the result. For anything sensitive, use the address in our
 [`security.txt`](https://www.pdfcheetah.com/.well-known/security.txt). If we confirm it, the
-promise comes off that tool in a release made the same day, and we say publicly what happened.
+promise comes off that tool, and the
+[No Upload Promise page](https://www.pdfcheetah.com/guides/no-upload-promise) records what happened
+and when it was fixed.
 
 We don't take outside changes to the code here, because `file-path/` is a copy of what runs on our
 website. Issues are read and welcome.

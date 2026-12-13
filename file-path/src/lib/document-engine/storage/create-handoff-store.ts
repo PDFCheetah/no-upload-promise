@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Standard League Ltd
 
+import { storeDirectoryIsThere } from "./cleanup";
 import { refusingDuringLocalDataDeletion } from "./deletion-guard";
 import { MemoryHandoffStore } from "./memory-handoff-store";
 import { OpfsHandoffStore } from "./opfs-handoff-store";
 import { opfsSupportsWrites } from "./opfs-writability";
 import type { HandoffStore } from "./handoff-store";
+import { HANDOFFS_DIRECTORY } from "./stored-documents";
 
 const DEFAULT_MEMORY_FALLBACK_BYTES = 32 * 1024 * 1024;
 
@@ -35,6 +37,7 @@ export function resetMemoryHandoffStoreForTests(): void {
  * The handoff store to **delete from**. Same reasoning as `openJobStoreForDeletion`: removal does
  * not need `createWritable`, and gating it on writability would leave persisted handoffs behind on
  * an origin whose writes fail. The start-time sweep of expired handoffs opens this one too.
+ * Rejects if OPFS opens and refuses the store's own directory while it may hold something.
  */
 export async function openHandoffStoreForDeletion(
   memoryFallbackBytes = DEFAULT_MEMORY_FALLBACK_BYTES,
@@ -43,12 +46,18 @@ export async function openHandoffStoreForDeletion(
   const storage = navigatorValue?.storage as
     (StorageManager & { getDirectory?: () => Promise<FileSystemDirectoryHandle> }) | undefined;
   if (typeof storage?.getDirectory === "function") {
+    let root: FileSystemDirectoryHandle | undefined;
     try {
-      return refusingDuringLocalDataDeletion(
-        await OpfsHandoffStore.create(await storage.getDirectory()),
-      );
+      root = await storage.getDirectory();
     } catch {
       // Private browsing and quota/security policies may reject OPFS outright.
+    }
+    if (root) {
+      try {
+        return refusingDuringLocalDataDeletion(await OpfsHandoffStore.create(root));
+      } catch (error) {
+        if (await storeDirectoryIsThere(root, HANDOFFS_DIRECTORY)) throw error;
+      }
     }
   }
   return (pageMemoryStore ??= refusingDuringLocalDataDeletion(

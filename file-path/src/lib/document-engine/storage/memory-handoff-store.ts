@@ -68,6 +68,15 @@ export class MemoryHandoffStore implements HandoffStore {
     };
   }
 
+  async discard(handoffId: HandoffId): Promise<void> {
+    await this.claim(handoffId);
+  }
+
+  async touch(handoffId: HandoffId, now = Date.now()): Promise<void> {
+    const stored = this.#handoffs.get(handoffId);
+    if (stored) stored.createdAt = now;
+  }
+
   async cleanupExpired(now: number, ttlMs: number): Promise<HandoffId[]> {
     const removed: HandoffId[] = [];
     for (const [handoffId, stored] of this.#handoffs) {

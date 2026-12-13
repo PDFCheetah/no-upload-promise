@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Standard League Ltd
 
+import { storeDirectoryIsThere } from "./cleanup";
 import { refusingDuringLocalDataDeletion } from "./deletion-guard";
 import { MemoryJobStore } from "./memory-job-store";
 import { OpfsJobStore } from "./opfs-job-store";
 import { openWritableOpfsRoot } from "./opfs-writability";
 import type { JobStore } from "./job-store";
+import { JOBS_DIRECTORY } from "./stored-documents";
 
 const DEFAULT_MEMORY_FALLBACK_BYTES = 48 * 1024 * 1024;
 
@@ -20,6 +22,8 @@ const DEFAULT_MEMORY_FALLBACK_BYTES = 48 * 1024 * 1024;
  * direction for a bug about storage to point.
  *
  * So this keeps the wider predicate: if OPFS opens at all, delete from it.
+ * Rejects if OPFS opens and refuses the store's own directory while it may hold something
+ * (`storeDirectoryIsThere`).
  */
 export async function openJobStoreForDeletion(
   memoryFallbackBytes = DEFAULT_MEMORY_FALLBACK_BYTES,
@@ -28,12 +32,18 @@ export async function openJobStoreForDeletion(
   const storage = navigatorValue?.storage as
     (StorageManager & { getDirectory?: () => Promise<FileSystemDirectoryHandle> }) | undefined;
   if (typeof storage?.getDirectory === "function") {
+    let root: FileSystemDirectoryHandle | undefined;
     try {
-      return refusingDuringLocalDataDeletion(
-        await OpfsJobStore.create(await storage.getDirectory()),
-      );
+      root = await storage.getDirectory();
     } catch {
       // Private browsing and quota/security policies may reject OPFS outright.
+    }
+    if (root) {
+      try {
+        return refusingDuringLocalDataDeletion(await OpfsJobStore.create(root));
+      } catch (error) {
+        if (await storeDirectoryIsThere(root, JOBS_DIRECTORY)) throw error;
+      }
     }
   }
   return refusingDuringLocalDataDeletion(new MemoryJobStore(memoryFallbackBytes));

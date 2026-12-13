@@ -8,7 +8,7 @@ import {
   DEFAULT_RECOVERY_WINDOW_MS,
 } from "./storage/cleanup";
 import { deleteAllHandoffs } from "./handoff";
-import { cleanupStaleSharedFiles, deleteAllSharedFiles } from "@/pwa/share-target";
+import { cleanupStaleSharedFiles, SHARED_CACHE_NAME, type CacheStore } from "@/pwa/share-target";
 import { runWithExclusiveLocalData, type LocalJobNavigator } from "./local-job-activity";
 import type { JobStore } from "./storage/job-store";
 
@@ -85,16 +85,53 @@ export async function cleanupStaleLocalDocumentData(
 }
 
 /**
- * Removes every job's scratch and output for this origin, and every handed-over or shared file. A
- * failure to clear the job files is passed on, so the page can say so. Handed-over and shared files
- * are removed as far as the browser allows, without reporting one it refuses to remove.
+ * Every PDF shared to the installed app and not yet claimed (`share-target.ts`). Rejects if the
+ * browser refused to remove one, or refused and will not say whether one is there. Nothing to delete
+ * is a success, and so is a context with no Cache Storage, or one denied it (`SecurityError`): the
+ * browser gives this site no storage there to look in, as with the job files' memory fallback.
+ */
+export async function deleteAllSharedFiles(
+  store: Pick<CacheStore, "delete" | "has"> | undefined = globalThis.caches,
+): Promise<void> {
+  try {
+    await store?.delete(SHARED_CACHE_NAME);
+  } catch (error) {
+    if ((error as Error).name !== "SecurityError" && (await store?.has(SHARED_CACHE_NAME))) {
+      throw error;
+    }
+  }
+}
+
+/**
+ * `Delete local files` ran, and the browser refused to remove something. The other failure of
+ * {@link deleteAllLocalDocumentData}, a refusal because the device is working, is thrown before
+ * anything is deleted; this one after everything else has been, so whatever the page has open may
+ * have lost its stored files.
+ */
+export class LocalFilesLeftBehindError extends Error {
+  override readonly name = "LocalFilesLeftBehindError";
+  constructor(cause: unknown) {
+    super("Some local files could not be removed.", { cause });
+  }
+}
+
+/**
+ * Removes every job's scratch and output for this origin, every cross-tool handoff and every shared
+ * file. **Each of the three is tried whatever happens to the others**, and every job and handoff is
+ * tried too, so one the browser refuses to remove keeps no other on the device. If any was refused,
+ * it then rejects with {@link LocalFilesLeftBehindError}, so the page does not say everything was
+ * deleted when it was not. Finding nothing to delete is a success.
  *
  * Scope limits worth stating plainly, because the user-facing copy must match them:
  * - It clears persistent per-origin storage: job scratch, cross-tool handoff artifacts, and PDFs
  *   shared to the installed app from Android's share sheet that were never opened. When the browser
- *   fell back to memory there is nothing persisted, reflected by `clearedPersistentStorage: false`.
+ *   gives this site no storage at all, as a private window may, there is nothing to look in,
+ *   reflected by `clearedPersistentStorage: false`. Files kept before a reader blocked this site's
+ *   storage cannot be seen from here, so they are neither removed nor reported.
  * - It cannot reach another tab's in-memory job state. That data dies with the page, and the active
  *   tool is cleared separately by its own clear action.
+ * - Anything else the tools come to keep on this device must be cleared here too, or this action
+ *   stops meaning what its label says.
  *
  * **It takes the origin's work lock exclusively for the length of the wipe.** What it clears is
  * per-origin, so the tab that asks is not the only tab that loses: an export running anywhere on
@@ -119,10 +156,20 @@ export async function deleteAllLocalDocumentData(
     navigatorValue,
   } = dependencies;
   return await runWithExclusiveLocalData(async () => {
-    const store = await createStore();
-    await clearStore(store);
-    await deleteHandoffs();
-    await deleteShares();
-    return { storage: store.kind, clearedPersistentStorage: store.kind === "opfs" };
+    const clearJobs = async () => {
+      const store = await createStore();
+      await clearStore(store);
+      return store.kind;
+    };
+    const [jobs, ...others] = await Promise.allSettled([
+      clearJobs(),
+      deleteHandoffs(),
+      deleteShares(),
+    ]);
+    if (jobs.status === "rejected") throw new LocalFilesLeftBehindError(jobs.reason);
+    for (const other of others) {
+      if (other.status === "rejected") throw new LocalFilesLeftBehindError(other.reason);
+    }
+    return { storage: jobs.value, clearedPersistentStorage: jobs.value === "opfs" };
   }, navigatorValue);
 }

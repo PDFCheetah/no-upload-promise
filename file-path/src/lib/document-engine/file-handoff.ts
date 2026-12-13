@@ -46,21 +46,62 @@ export async function createFileHandoffs(
     const store = await createStore();
     if (store.kind !== "opfs") return null;
     const ids: HandoffId[] = [];
-    for (const file of files) {
-      ids.push(
-        await store.put(
-          {
-            filename: toSafeFileHandoffName(file.filename),
-            mimeType: file.blob.type || "application/octet-stream",
-            blob: file.blob,
-          },
-          now(),
-        ),
-      );
+    try {
+      for (const file of files) {
+        ids.push(
+          await store.put(
+            {
+              filename: toSafeFileHandoffName(file.filename),
+              mimeType: file.blob.type || "application/octet-stream",
+              blob: file.blob,
+            },
+            now(),
+          ),
+        );
+      }
+    } catch (error) {
+      // All or none (a full device, part-way through a batch): no one will ever ask for these.
+      for (const id of ids) await store.discard(id).catch(() => undefined);
+      throw error;
     }
     return ids;
   } finally {
     endHandoff();
+  }
+}
+
+/**
+ * Keeps files handed over but not yet claimed from expiring while their turn is still to come: a
+ * batch's results, each uploaded after the last (`connect-page.tsx`). Never throws.
+ */
+export async function keepFileHandoffs(
+  handoffIds: readonly string[],
+  dependencies: Pick<HandoffDependencies, "createStore" | "now"> = {},
+): Promise<void> {
+  try {
+    const { createStore = createHandoffStore, now = Date.now } = dependencies;
+    const store = await createStore();
+    for (const id of handoffIds) await store.touch(id as HandoffId, now());
+  } catch {
+    // They keep the time they had.
+  }
+}
+
+/**
+ * Takes files handed over off the device without reading them, when nobody will claim them now: a
+ * save given up on, or one part-way through a batch. One after another, and never throws.
+ */
+export async function dropFileHandoffs(
+  handoffIds: readonly string[],
+  dependencies: Pick<HandoffDependencies, "createStore"> = {},
+): Promise<void> {
+  if (handoffIds.length === 0) return;
+  try {
+    const { createStore = createHandoffStore } = dependencies;
+    const store = await createStore();
+    for (const id of handoffIds) await store.discard(id as HandoffId);
+  } catch {
+    // The store's own expiry takes what is left.
   }
 }
 

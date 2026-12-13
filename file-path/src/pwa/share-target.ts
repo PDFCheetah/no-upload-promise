@@ -16,7 +16,8 @@ import { isPdfFile } from "./launch-queue";
  * "Open with" does. A share is opened only within {@link SHARED_TTL_MS}, as long as a cross-tool
  * handoff. One never claimed (the window was closed before `/open` loaded) is swept at the next
  * application start (`sweepLocalDocumentDataAtStart`), and at the next share, and Delete local
- * files removes it with the rest (`local-data.ts`).
+ * files removes it with the rest (`deleteAllSharedFiles` in `local-data.ts`, so that this module, which
+ * every page loads, does not carry it).
  *
  * **The service worker repeats these names**, because it cannot import this module. A test fails if
  * the two drift apart.
@@ -79,7 +80,7 @@ type SharedCache = {
   delete(key: string): Promise<boolean>;
   keys(): Promise<readonly { readonly url: string }[]>;
 };
-type CacheStore = {
+export type CacheStore = {
   open(name: string): Promise<SharedCache>;
   delete(name: string): Promise<boolean>;
   has(name: string): Promise<boolean>;
@@ -194,14 +195,5 @@ export async function keepInstalledAppData(
     return await storage.persist();
   } catch {
     return false;
-  }
-}
-
-/** Delete local files: every share not yet claimed. Never rejects. */
-export async function deleteAllSharedFiles(store: CacheStore | undefined = cacheStorage()) {
-  try {
-    await store?.delete(SHARED_CACHE_NAME);
-  } catch {
-    // Nothing to delete, or no Cache Storage in this context.
   }
 }

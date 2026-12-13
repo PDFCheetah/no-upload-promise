@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Standard League Ltd
 
 import { DocumentEngineError } from "../errors";
+import { removeEveryEntry } from "./cleanup";
 import { openOpfsWritable } from "./opfs-writable";
 import {
   HANDOFF_ID_PATTERN,
@@ -158,6 +159,26 @@ export class OpfsHandoffStore implements HandoffStore {
     });
   }
 
+  async discard(handoffId: HandoffId): Promise<void> {
+    if (!HANDOFF_ID_PATTERN.test(handoffId)) return;
+    await this.#serialize(async () => {
+      await this.#handoffs.removeEntry(handoffId, { recursive: true }).catch(() => undefined);
+    });
+  }
+
+  async touch(handoffId: HandoffId, now = Date.now()): Promise<void> {
+    if (!HANDOFF_ID_PATTERN.test(handoffId)) return;
+    await this.#serialize(async () => {
+      try {
+        const directory = await this.#handoffs.getDirectoryHandle(handoffId);
+        const manifest = await this.#tryReadManifest(directory);
+        if (manifest) await this.#writeManifest(directory, { ...manifest, createdAt: now });
+      } catch {
+        // Claimed or swept meanwhile: there is nothing left to keep.
+      }
+    });
+  }
+
   async cleanupExpired(now: number, ttlMs: number): Promise<HandoffId[]> {
     return await this.#serialize(async () => {
       const removed: HandoffId[] = [];
@@ -203,11 +224,7 @@ export class OpfsHandoffStore implements HandoffStore {
   }
 
   async clearAll(): Promise<void> {
-    await this.#serialize(async () => {
-      for await (const [name] of (this.#handoffs as IterableDirectoryHandle).entries()) {
-        await this.#handoffs.removeEntry(name, { recursive: true }).catch(() => undefined);
-      }
-    });
+    await this.#serialize(async () => await removeEveryEntry(this.#handoffs));
   }
 
   async #writeManifest(

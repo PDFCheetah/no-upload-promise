@@ -173,17 +173,22 @@ export async function cleanupExpiredHandoffs(
   }
 }
 
-/** Removes every handoff for this origin. Used by the `Delete local files` action. */
+/**
+ * Removes every handoff for this origin. Used by the `Delete local files` action. Rejects if the
+ * browser refused to remove one, after trying them all.
+ */
 export async function deleteAllHandoffs(
   dependencies: Pick<HandoffDependencies, "createStore"> = {},
 ): Promise<void> {
   // Deletion opens OPFS whenever it opens at all, rather than only when it can be written to.
   const { createStore = openHandoffStoreForDeletion } = dependencies;
-  const store = await createStore();
-  await store.clearAll();
-  // Where OPFS opens and will not write, deletion opened OPFS, and this page's handoffs wait in
-  // its memory store instead, so that one is emptied too.
-  if (!dependencies.createStore) await clearMemoryHandoffs();
+  try {
+    await (await createStore()).clearAll();
+  } finally {
+    // Where OPFS opens and will not write, deletion opened OPFS, and this page's handoffs wait in
+    // its memory store instead, so that one is emptied too, whatever OPFS refused.
+    if (!dependencies.createStore) await clearMemoryHandoffs();
+  }
 }
 
 /**

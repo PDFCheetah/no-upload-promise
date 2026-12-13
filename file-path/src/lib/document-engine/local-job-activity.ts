@@ -33,6 +33,10 @@ import { DocumentEngineError } from "./errors";
  * exactly when a privacy-minded reader most wants it. Wiping then is allowed, and it closes the
  * document it just invalidated.
  *
+ * The page shells still pass their own `busy`, which covers the part no engine call can see: the
+ * file intake that runs before any of these are reached. Removing it would leave that intake
+ * unguarded.
+ *
  * ---
  *
  * **The count alone is one tab's answer to an origin-wide question.** OPFS belongs to the origin,
@@ -68,18 +72,18 @@ import { DocumentEngineError } from "./errors";
  * **And a third thing, for the joins between them** ({@link openLocalJobHandover}).
  *
  * Neither lock can help where a piece of work *hands over* to the next one, because a handover
- * touches no bytes and is not itself an operation. A tool that takes several files in from a handler
- * that only queues them, and stages them from a React effect one commit later, has its handler's
+ * touches no bytes and is not itself an operation. A tool that takes a file in from a handler that
+ * only queues it, and stages it from a React effect one commit later, has its handler's
  * registration close at the join and, for the length of that commit, the origin says it is at rest.
  * That gap measures under 2 ms — small, real, and enough for a wipe confirmed in another tab to be
  * granted in the middle of someone choosing a file.
  *
- * The remedy is deliberately **not** a "still mid-staging" flag per component. Those tools have
- * partial failures, aborted batches, removed entries and password retries, and a flag that sticks
- * true on one of those paths withdraws `Delete local files` for the rest of the tab's life — the
- * worst thing this surface can do. So the handover is a registration whose release is
- * **structural**: it is closed by the work that adopts it, from inside {@link beginLocalJob}, and by
- * a lease if that work never comes. Nothing remembers to end it, so nothing can forget.
+ * The remedy is deliberately **not** a "still mid-staging" flag per component. Tools that take
+ * several files have partial failures, aborted batches, removed entries and password retries, and a
+ * flag that sticks true on one of those paths withdraws `Delete local files` for the rest of the
+ * tab's life — the worst thing this surface can do. So the handover is a registration whose release
+ * is **structural**: it is closed by the work that adopts it, from inside {@link beginLocalJob}, and
+ * by a lease if that work never comes. Nothing remembers to end it, so nothing can forget.
  *
  * The wipe takes the work lock with `ifAvailable` first, so it is **refused** rather than queued when
  * any tab has an operation open; then it takes the data lock exclusively, which **drains** the
@@ -285,6 +289,9 @@ export function beginLocalJob(): () => void {
   // what it was waiting for, so *any* registration adopts *every* open one. Every caller of this
   // function is an export, a load, a staging write, a claim or an intake, and none of them runs and
   // finishes inside one React commit, so none can use up a handover before the load it waits for.
+  // That holds only while it stays true: **a new short-lived registration on the intake path is the
+  // one thing that can quietly reopen this gap**, by adopting a handover and closing before the load
+  // it was waiting for has registered.
   adoptHandovers();
   return end;
 }
@@ -312,9 +319,9 @@ function openRegistration(): () => void {
  * **Stay registered across a handover to the effect this handler feeds**.
  *
  * For a handler that stages the file itself there is nothing here to solve: something is already
- * registered when the handler returns. A tool that takes several files only queues them, and the load
- * starts a React commit later in a child's mount effect, so its handler returns with the count back
- * at zero and the origin saying it is at rest while a document is on its way into local scratch.
+ * registered when the handler returns. A tool whose handler only queues the file has its load start
+ * a React commit later in a child's mount effect, so its handler returns with the count back at zero
+ * and the origin saying it is at rest while a document is on its way into local scratch.
  *
  * Calling this as the last thing such a handler does keeps the registration open across that commit.
  * It is released by whichever of these happens first, and **both are structural** — neither is a
